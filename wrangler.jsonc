@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "display-board",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-08",
+  "assets": {
+    // Everything in ./public is served as static files.
+    "directory": "./public",
+    // Lets src/index.js call env.ASSETS.fetch(request) to serve those files.
+    "binding": "ASSETS",
+    // Only these paths run the Worker code first. Everything else is served
+    // straight from ./public (/, /index.html, /flyer-sample.svg, ...).
+    "run_worker_first": ["/content.json", "/api/*"]
+  }
+}
