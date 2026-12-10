@@ -45,6 +45,11 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
 
+    // Redirect the root path to the display page.
+    if (url.pathname === "/") {
+      return Response.redirect(new URL("/display/", url), 302);
+    }
+
     // 1. Dynamic route: the kiosks poll this for what to show.
     if (url.pathname === "/content.json") {
       return Response.json(SAMPLE_CONTENT, {
