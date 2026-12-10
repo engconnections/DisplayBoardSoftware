@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Display Board - Admin</title>
+  <link rel="stylesheet" href="./admin.css">
+</head>
+<body>
+  <div id="app">
+    <div id="title">Display Board - Admin Page</div>
+    <p>this is where all admins with appropriate permissions can manage content.</p>
+  </div>
+
+  <form action="/api/items" method="POST" enctype="multipart/form-data">
+    <label for="images">Select Images:</label>
+    <span><input type="file" id="images" name="images[]" accept="image/*" multiple> <button id="images-remove" type="button" onclick="clearInput('images')">Remove</button></span>
+    <label for="videos">Select Videos:</label>
+    <span><input type="file" id="videos" name="videos[]" accept="video/*" multiple> <button id="videos-remove" type="button" onclick="clearInput('videos')">Remove</button></span>
+    <label for="announcements">Announcements:</label>
+    <input type="text" id="announcements" name="announcements" placeholder="Announcement 1. Announcement 2! Announcement 3." required>
+    <label for="start-date">Start Date:</label>
+    <input type="date" id="start-date" name="start-date" required>
+    <label for="end-date">End Date:</label>
+    <input type="date" id="end-date" name="end-date" required>
+
+    <button type="submit">Upload</button>
+  </form>
+
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>

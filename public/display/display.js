@@ -1,20 +1,4 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Engineering Connections Display Board</title>
-  <link rel="stylesheet" href="/display.css">
-</head>
-<body>
-  <div id="app">
-    <div id="title"></div>
-    <div id="stage"></div>
-    <div id="ticker"><span id="tickerText"></span></div>
-  </div>
-
-  <script>
-    const SLIDE_MS = 8000;      // how long each image shows
+const SLIDE_MS = 8000;      // how long each image shows
     const REFRESH_MS = 60000;   // how often to re-check content.json
     let items = [];
     let index = 0;
@@ -58,6 +42,3 @@
 
     refresh().then(next);
     setInterval(refresh, REFRESH_MS);
-  </script>
-</body>
-</html>
