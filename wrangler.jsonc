@@ -3,6 +3,7 @@
   "name": "displayboardsoftware",
   "main": "src/index.js",
   "compatibility_date": "2026-12-08",
+  "vars": { "DISPLAY_TITLE": "Engineering Connections Display Board" }, // vars will need to be in a settings table later, add slider speed and image scroll speed
   "assets": {
     // Everything in ./public is served as static files.
     "directory": "./public",
@@ -10,5 +11,17 @@
     "binding": "ASSETS",
     // Only these paths run the Worker code first. Everything else is served
     "run_worker_first": ["/", "/content.json", "/api/*", "/media/*"]
-  }
+  },
+    "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "f165a670-ed53-43ea-a86c-13d5351b37d7"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "displayboardmedia"
+    }
+  ],
 }

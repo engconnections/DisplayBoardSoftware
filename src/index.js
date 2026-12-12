@@ -1,45 +1,93 @@
-// Sample data. Later this will be read from KV/D1, with files stored in R2.
-const SAMPLE_CONTENT = {
-  title: "Engineering Connections Display Board",
-  items: [
-    {
-      id: "welcome",
-      type: "image",
-      src: "/flyer-sample.svg",
-      start: "2026-01-01T00:00:00Z",
-      end: "2027-12-31T23:59:59Z",
-    },
-    {
-      // Already expired, so the display page should skip it.
-      id: "old-event",
-      type: "image",
-      src: "/flyer-sample.svg",
-      start: "2026-01-01T00:00:00Z",
-      end: "2026-01-31T23:59:59Z",
-    },
-    {
-      id: "flyer2",
-      type: "image",
-      src: "/flyer2.png",
-      start: "2026-01-01T00:00:00Z",
-      end: "2027-12-31T23:59:59Z",
+
+const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4"];
+const MAX_BYTES = 50 * 1024 * 1024; // 50 MB for now
+
+// Public: stream a file out of R2 (supports video seeking via Range requests).
+async function serveMedia(request, env, key) {
+  // Passing the request headers lets R2 handle Range requests (video seeking).
+  const object = await env.MEDIA.get(key, { range: request.headers });
+  if (object === null) return new Response("Not found", { status: 404 });
+
+  const headers = new Headers();
+  object.writeHttpMetadata(headers);              // content-type etc.
+  headers.set("etag", object.httpEtag);
+  headers.set("accept-ranges", "bytes");
+  // Keys are random and never reused, so files can be cached long-term.
+  headers.set("cache-control", "public, max-age=31536000, immutable");
+
+  let status = 200;
+  if (object.range && request.headers.get("range")) {
+    status = 206;
+    const { offset = 0, length = object.size - offset } = object.range;
+    headers.set("content-range", `bytes ${offset}-${offset + length - 1}/${object.size}`);
+  }
+  return new Response(object.body, { status, headers });
+}
+
+async function uploadMedia(request, env) {
+  const form = await request.formData();
+  const file = form.get("file");
+  if (!(file instanceof File)) {
+    return Response.json({ error: "No file" }, { status: 400 });
+  }
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    return Response.json({ error: "Unsupported file type" }, { status: 415 });
+  }
+  if (file.size > MAX_BYTES) {
+    return Response.json({ error: "File too large" }, { status: 413 });
+  }
+
+  const key = `uploads/${crypto.randomUUID()}`;
+  await env.MEDIA.put(key, file.stream(), {
+    httpMetadata: { contentType: file.type },
+  });
+  return Response.json({ key, src: `/media/${key}` }, { status: 201 });
+}
+
+async function getContent(env) {
+  const now = new Date().toISOString();
+
+  const { results } = await env.DB.prepare(
+    `SELECT id, kind, text, media_keys, start_at, end_at
+     FROM items
+     WHERE start_at <= ?1 AND end_at >= ?1
+     ORDER BY sort_order, created_at`
+  ).bind(now).all();
+
+  const { results: settingRows } = await env.DB.prepare(
+    "SELECT key, value FROM settings"
+  ).all();
+  const s = Object.fromEntries(settingRows.map(r => [r.key, r.value]));
+
+  const items = [];
+  const announcements = [];
+  for (const r of results) {
+    if (r.kind === "announcement") {
+      announcements.push({ id: r.id, text: r.text, start: r.start_at, end: r.end_at });
+      continue;
     }
-  ],
-  announcements: [
-    {
-      id: "a1",
-      text: "Welcome to the residence hall! Front desk is open 24/7.",
-      start: "2026-01-01T00:00:00Z",
-      end: "2027-12-31T23:59:59Z",
+    for (const key of JSON.parse(r.media_keys || "[]")) {
+      items.push({
+        id: r.id,
+        type: r.kind === "video" ? "video" : "image",
+        src: `/media/${key}`,
+        start: r.start_at,
+        end: r.end_at,
+      });
+    }
+  }
+
+  return {
+    title: s.display_title,
+    settings: {
+      slideDurationSec: Number(s.slide_duration_sec),
+      tickerSpeedPxPerSec: Number(s.ticker_speed_px_per_sec),
     },
-    {
-      id: "a2",
-      text: "Study break with free snacks, Thursday at 8 PM in the lounge.",
-      start: "2026-01-01T00:00:00Z",
-      end: "2027-12-31T23:59:59Z",
-    },
-  ],
-};
+    items,
+    announcements,
+  };
+}
+  
 
 export default {
   async fetch(request, env) {
@@ -52,9 +100,17 @@ export default {
 
     // 1. Dynamic route: the kiosks poll this for what to show.
     if (url.pathname === "/content.json") {
-      return Response.json(SAMPLE_CONTENT, {
-        headers: { "Cache-Control": "no-store" },
-      });
+      return Response.json(await getContent(env), { headers: { "Cache-Control": "no-store" } });
+    }
+
+    // Public: files for the kiosks.
+    if (url.pathname.startsWith("/media/") && request.method === "GET") {
+      return serveMedia(request, env, url.pathname.slice("/media/".length));
+    }
+
+    // Admin API (protected by Access in production).
+    if (url.pathname === "/api/media" && request.method === "POST") {
+      return uploadMedia(request, env);
     }
 
     // 2. Future admin API lives under /api/. Nothing here yet.
