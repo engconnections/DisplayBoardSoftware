@@ -3,7 +3,11 @@
   "name": "displayboardsoftware",
   "main": "src/index.js",
   "compatibility_date": "2026-12-08",
-  "vars": { "DISPLAY_TITLE": "Engineering Connections Display Board" }, // vars will need to be in a settings table later, add slider speed and image scroll speed
+  "vars": {
+    "ACCESS_TEAM_DOMAIN": "https://engconnections.cloudflareaccess.com",
+    "ACCESS_AUD": "33024f1dc27ff64f008d33935a398ac4596191a833236163eb3be8518f5e737a",
+    "DISPLAY_TITLE": "Engineering Connections Display Board"
+  },
   "assets": {
     // Everything in ./public is served as static files.
     "directory": "./public",

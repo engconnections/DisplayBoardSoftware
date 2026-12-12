@@ -1,3 +1,4 @@
+import { requireAdmin } from "./auth.js";
 
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4"];
 const MAX_BYTES = 50 * 1024 * 1024; // 50 MB for now
@@ -87,6 +88,46 @@ async function getContent(env) {
     announcements,
   };
 }
+
+async function createItem(request, env, userEmail) {
+  let b;
+  try { b = await request.json(); }
+  catch { return Response.json({ error: "Expected JSON" }, { status: 400 }); }
+
+  const kinds = ["image", "video", "slideset", "announcement"];
+  if (!kinds.includes(b.kind)) return Response.json({ error: "Bad kind" }, { status: 400 });
+
+  const start = Date.parse(b.start_at), end = Date.parse(b.end_at);
+  if (Number.isNaN(start) || Number.isNaN(end) || end <= start) {
+    return Response.json({ error: "Invalid dates" }, { status: 400 });
+  }
+
+  let keys = [];
+  if (b.kind === "announcement") {
+    if (!b.text || b.text.length > 300) return Response.json({ error: "Bad text" }, { status: 400 });
+  } else {
+    keys = Array.isArray(b.media_keys) ? b.media_keys : [];
+    if (!keys.length || keys.length > 50) return Response.json({ error: "Bad media" }, { status: 400 });
+    for (const k of keys) {
+      const head = k.startsWith("uploads/") ? await env.MEDIA.head(k) : null;
+      if (!head) return Response.json({ error: "Unknown file" }, { status: 400 });
+      const type = head.httpMetadata?.contentType || "";
+      const expected = b.kind === "video" ? "video/" : "image/";
+      if (!type.startsWith(expected)) {
+        return Response.json({ error: "File doesn't match item type" }, { status: 400 });
+      }
+    }
+  }
+
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    `INSERT INTO items (id, kind, label, text, media_keys, start_at, end_at, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).bind(id, b.kind, b.label ?? null, b.text ?? null, JSON.stringify(keys),
+         new Date(start).toISOString(), new Date(end).toISOString(), userEmail).run();
+
+  return Response.json({ id }, { status: 201 });
+}
   
 
 export default {
@@ -108,15 +149,18 @@ export default {
       return serveMedia(request, env, url.pathname.slice("/media/".length));
     }
 
-    // Admin API (protected by Access in production).
+    if (url.pathname.startsWith("/api/")) {
+    const admin = await requireAdmin(request, env);
+    if (!admin) return Response.json({ error: "Unauthorized" }, { status: 401 });
+
     if (url.pathname === "/api/media" && request.method === "POST") {
       return uploadMedia(request, env);
     }
-
-    // 2. Future admin API lives under /api/. Nothing here yet.
-    if (url.pathname.startsWith("/api/")) {
-      return Response.json({ error: "Not found" }, { status: 404 });
+    if (url.pathname === "/api/items" && request.method === "POST") {
+      return createItem(request, env, admin.email); // email from the verified token
     }
+    return Response.json({ error: "Not found" }, { status: 404 });
+  }
 
     // 3. Anything else: serve the matching file from ./public.
     return env.ASSETS.fetch(request);
